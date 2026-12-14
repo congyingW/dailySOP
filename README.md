@@ -24,21 +24,21 @@
 
 ### 使用便携版（推荐）
 
-1. 拿到 `dist/DailySOP` 整个文件夹（或在本地执行 `打包便携版.bat` 生成）；
-2. 双击 `DailySOP.exe`，首次运行会创建 `data\` 并弹出今日计划录入；
+1. 拿到 `dist\DailySOP.exe`（单文件，约 46MB，不需要任何附属目录），放到任意文件夹，**同目录放一份 `portable.txt`**——打包脚本会自动带上；
+2. 双击 `DailySOP.exe`，首次运行会在 exe 旁边创建 `data\` 并弹出今日计划录入；
 3. 关闭主窗口 = 隐藏到托盘；托盘右键可打开主界面 / 加计划 / 日终复盘 / 退出。
 
-> **便携模式**：目录下有 `portable.txt` 时，数据库、备份、日志都在 `data\` 下，整个文件夹可复制到 U 盘或别的电脑；删除 `portable.txt` 则改回标准模式（数据放在 `%LOCALAPPDATA%\DailySOP`）。程序被移动位置后会自动修复开机自启的路径。
+> **便携模式**：exe 同目录有 `portable.txt` 时，数据库、备份、日志都在 `data\` 下，exe + `data` 文件夹拷到 U 盘或别的电脑即可继续用；没有 `portable.txt` 则使用标准模式（数据在 `%LOCALAPPDATA%\DailySOP`）。程序被移动位置后会自动修复开机自启的路径。单文件 exe 每次启动会先把自己解压到系统临时目录，首次启动比源码版慢 1~3 秒。
 
 ### 从源码运行
 
 ```bat
 python -m venv .venv
-.venv\Scripts\python.exe -m pip install PySide6 openpyxl
+.venv\Scripts\python.exe -m pip install PySide6
 .venv\Scripts\python.exe main.py
 ```
 
-环境：Windows 10/11 + Python 3.11+，依赖仅 PySide6 与 openpyxl。
+环境：Windows 10/11 + Python 3.11+，唯一第三方依赖是 PySide6（Excel 导出使用内置的零依赖写入器 `services/xlsx_writer.py`）。
 
 ## 打包便携版
 
@@ -46,7 +46,7 @@ python -m venv .venv
 打包便携版.bat
 ```
 
-脚本会：建虚拟环境并装依赖 → 生成图标 → 用 PyInstaller（`packaging/DailySOP.spec`，onedir、无控制台、全量收集 PySide6 子模块）打包 → 输出 `dist\DailySOP\` 并写入 `portable.txt` 和说明文件。
+脚本会：建虚拟环境并装依赖 → 生成图标 → 用 PyInstaller（`packaging/DailySOP.spec`）打成 **onefile 单文件 exe** → 在 `dist\` 下生成 `DailySOP.exe`、`portable.txt`、`README_便携版.txt`。
 
 手动打包：
 
@@ -54,16 +54,18 @@ python -m venv .venv
 .venv\Scripts\python.exe -m PyInstaller --noconfirm --clean --distpath dist --workpath build packaging\DailySOP.spec
 ```
 
+只用到的 Qt 模块（Core / Gui / Widgets + 图标插件）会被收集，PySide6 的其他模块（WebEngine、Quick、Multimedia 等）全部排除。
+
 ## 目录结构
 
 ```
 main.py                 程序入口：单实例、托盘、通知、弹窗决策、定时器
 app/                    配置（路径/常量/便携模式）、上下文装配、数据模型
 database/               SQLite 连接、建表与迁移、仓储层
-services/               任务、设置、排程（纯函数规则）、备份、Excel 导出
+services/               任务、设置、排程（纯函数规则）、备份、Excel 导出（xlsx_writer 零依赖写入器）
 ui/                     主窗口、今日/历史/统计/设置页、录入/复盘/编辑/原因对话框、托盘、主题与通用控件
 windows/                开机自启、单实例、解锁监听（WTS）、系统通知
-packaging/              PyInstaller spec、图标生成
+packaging/              PyInstaller spec（单文件）、图标生成
 resources/              图标资源
 smoke_test.py           冒烟测试（数据库、业务规则、排程规则、导出、窗口构造）
 ui_shot.py              无人工交互地生成各页面截图，便于回归 UI
@@ -73,7 +75,7 @@ ui_shot.py              无人工交互地生成各页面截图，便于回归 U
 
 | 模式 | 数据库 | 备份 |
 | --- | --- | --- |
-| 便携模式（存在 `portable.txt`） | `<程序目录>\data\dailysop.db` | `<程序目录>\data\backups\` |
+| 便携模式（exe 同目录存在 `portable.txt`） | `<exe目录>\data\dailysop.db` | `<exe目录>\data\backups\` |
 | 标准模式 | `%LOCALAPPDATA%\DailySOP\dailysop.db` | `%LOCALAPPDATA%\DailySOP\backups\` |
 
 数据只保存在本机；换电脑时连同 `data` 目录一起复制即可。
@@ -82,8 +84,7 @@ ui_shot.py              无人工交互地生成各页面截图，便于回归 U
 
 - **双击没反应**：程序是单实例的，可能已在托盘运行；点击托盘图标，或结束任务管理器里的 `DailySOP.exe`。
 - **解锁没弹窗**：检查设置里"每天首次解锁屏幕后弹出计划"是否开启；当天已弹过不会重复；远程桌面登录不算本机解锁。
-- **杀毒误报**：PyInstaller 打包的程序偶有误报，加入信任即可。
-- **删除后重建**：`_internal` 文件夹是运行库，解压后必须保留。
+- **杀毒误报**：PyInstaller 打包的 exe 偶有误报，加入信任即可。
 
 ## 文档
 
